@@ -12,6 +12,28 @@ if ($conn->connect_error) {
     die("Connection failed: " . $conn->connect_error);
 }
 
+// Handle inline Access Level update by staff
+if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["quick_role_update"])) {
+    require_staff("Only staff members are allowed to change access levels.");
+
+    $targetMatric = trim($_POST["target_matric"] ?? "");
+    $newRole = strtolower(trim($_POST["new_role"] ?? ""));
+    $allowedRoles = ["student", "lecturer", "staff", "admin"];
+
+    if ($targetMatric !== "" && in_array($newRole, $allowedRoles, true)) {
+        $stmt = $conn->prepare("UPDATE users SET role = ? WHERE matric = ?");
+        $stmt->bind_param("ss", $newRole, $targetMatric);
+        if ($stmt->execute() && $targetMatric === $_SESSION["matric"]) {
+            $_SESSION["role"] = $newRole;
+        }
+        $stmt->close();
+    }
+
+    $conn->close();
+    header("Location: display_user.php");
+    exit;
+}
+
 $sql = "SELECT matric, name, role FROM users";
 $result = $conn->query($sql);
 ?>
@@ -62,7 +84,25 @@ $result = $conn->query($sql);
                                 <tr>
                                     <td><?php echo htmlspecialchars($row["matric"]); ?></td>
                                     <td><?php echo htmlspecialchars($row["name"]); ?></td>
-                                    <td><span class="badge"><?php echo htmlspecialchars($row["role"]); ?></span></td>
+                                    <td>
+                                        <?php if (is_staff()): ?>
+                                            <form method="POST" action="display_user.php" class="inline-role-form">
+                                                <input type="hidden" name="quick_role_update" value="1">
+                                                <input type="hidden" name="target_matric" value="<?php echo htmlspecialchars($row["matric"]); ?>">
+                                                <select name="new_role" class="role-select" aria-label="Access level for <?php echo htmlspecialchars($row["name"]); ?>" onchange="this.form.submit()">
+                                                    <option value="student" <?php echo ($row["role"] === "student") ? "selected" : ""; ?>>Student</option>
+                                                    <option value="lecturer" <?php echo ($row["role"] === "lecturer") ? "selected" : ""; ?>>Lecturer</option>
+                                                    <option value="staff" <?php echo ($row["role"] === "staff") ? "selected" : ""; ?>>Staff</option>
+                                                    <option value="admin" <?php echo ($row["role"] === "admin") ? "selected" : ""; ?>>Admin</option>
+                                                    <?php if (!in_array($row["role"], ["student", "lecturer", "staff", "admin"], true)): ?>
+                                                        <option value="<?php echo htmlspecialchars($row["role"]); ?>" selected><?php echo htmlspecialchars($row["role"]); ?></option>
+                                                    <?php endif; ?>
+                                                </select>
+                                            </form>
+                                        <?php else: ?>
+                                            <span class="badge"><?php echo htmlspecialchars($row["role"]); ?></span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td>
                                         <div class="table-actions">
                                             <?php if (is_staff()): ?>
